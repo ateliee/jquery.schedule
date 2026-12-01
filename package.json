@@ -34,7 +34,7 @@
   },
   "homepage": "https://github.com/ateliee/jquery.schedule#readme",
   "dependencies": {
-    "jquery": "3.7.1",
+    "jquery": "3.8.0",
     "jquery-ui-dist": "1.13.3"
   },
   "engines": {
