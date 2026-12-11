@@ -48,6 +48,7 @@ export type {
  * Vanilla TypeScript TimeSchedule component (no jQuery required).
  */
 export default class TimeSchedule implements TimeScheduleInstance {
+    private static _instances = new WeakMap<HTMLElement, TimeSchedule>();
     public readonly element: HTMLElement;
     private setting: ResolvedOptions;
     private saveData: SaveData;
@@ -81,6 +82,11 @@ export default class TimeSchedule implements TimeScheduleInstance {
 
     constructor(element: HTMLElement | string, options?: TimeScheduleOptions) {
         this.element = resolveElement(element);
+        const existing = TimeSchedule._instances.get(this.element);
+        if (existing) {
+            existing.destroy();
+        }
+        TimeSchedule._instances.set(this.element, this);
         this.setting = Object.assign({}, DEFAULT_OPTIONS, options || {});
         this.saveData = {
             tableStartTime: 0,
@@ -301,6 +307,9 @@ export default class TimeSchedule implements TimeScheduleInstance {
             timeline: {}
         };
         this._timelineOrder = [];
+        if (TimeSchedule._instances.get(this.element) === this) {
+            TimeSchedule._instances.delete(this.element);
+        }
     }
 
     /**

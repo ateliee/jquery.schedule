@@ -43,7 +43,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH_NAME"
-          git add package.json
+          git add package.json package-lock.json
           git commit -m "chore: bump version to ${{ inputs.new_version }}"
           git push origin "$BRANCH_NAME"
           gh pr create --title "chore: bump version to ${{ inputs.new_version }}" \

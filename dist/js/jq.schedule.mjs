@@ -154,6 +154,9 @@ function formatTime(val) {
 * Vanilla TypeScript TimeSchedule component (no jQuery required).
 */
 var TimeSchedule = class TimeSchedule {
+	static {
+		this._instances = /* @__PURE__ */ new WeakMap();
+	}
 	/**
 	* Convert time string (HH:mm) to seconds.
 	*/
@@ -170,6 +173,9 @@ var TimeSchedule = class TimeSchedule {
 		this._onScroll = null;
 		this._onResize = null;
 		this.element = resolveElement(element);
+		const existing = TimeSchedule._instances.get(this.element);
+		if (existing) existing.destroy();
+		TimeSchedule._instances.set(this.element, this);
 		this.setting = Object.assign({}, DEFAULT_OPTIONS, options || {});
 		this.saveData = {
 			tableStartTime: 0,
@@ -343,6 +349,7 @@ var TimeSchedule = class TimeSchedule {
 			timeline: {}
 		};
 		this._timelineOrder = [];
+		if (TimeSchedule._instances.get(this.element) === this) TimeSchedule._instances.delete(this.element);
 	}
 	/**
 	* Initialize DOM structure, listeners, and initial rows.
