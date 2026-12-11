@@ -575,16 +575,61 @@ export default class TimeSchedule implements TimeScheduleInstance {
 
         let dragState: DragState | null = null;
 
+        const onDragMove = (event: PointerEvent): void => {
+            if (!dragState || event.pointerId !== dragState.pointerId) {
+                return;
+            }
+            if (!this.setting.draggable) {
+                return;
+            }
+
+            const dx = event.clientX - dragState.startClientX;
+            const dy = event.clientY - dragState.startClientY;
+
+            if (!dragState.isDragging) {
+                if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) {
+                    return;
+                }
+                dragState.isDragging = true;
+                bar.classList.add(CLASS_NAMES.barDragging);
+            }
+
+            const step = this.setting.widthTimeX;
+            const snappedLeft = snapToStep(dragState.initialLeft + dx, step);
+            const clampedLeft = clamp(snappedLeft, 0, dragState.maxLeft);
+            const clampedTop = clamp(dragState.initialTop + dy, dragState.minTop, dragState.maxTop);
+
+            bar.style.left = toPx(clampedLeft);
+            bar.style.top = toPx(clampedTop);
+
+            const meta = this._barMeta.get(bar);
+            const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
+            if (scheduleItem) {
+                this._rewriteBarText(bar, scheduleItem, clampedLeft);
+            }
+        };
+
+        const onDragEnd = (event: PointerEvent): void => {
+            finishDrag(event, false);
+        };
+
+        const onDragCancel = (event: PointerEvent): void => {
+            finishDrag(event, true);
+        };
+
+        const unbindDragListeners = (): void => {
+            window.removeEventListener('pointermove', onDragMove);
+            window.removeEventListener('pointerup', onDragEnd);
+            window.removeEventListener('pointercancel', onDragCancel);
+        };
+
         const finishDrag = (event: PointerEvent, cancelled: boolean): void => {
             if (!dragState || event.pointerId !== dragState.pointerId) {
                 return;
             }
             const state = dragState;
             dragState = null;
-
-            if (bar.hasPointerCapture && bar.hasPointerCapture(state.pointerId)) {
-                bar.releasePointerCapture(state.pointerId);
-            }
+            unbindDragListeners();
             bar.classList.remove(CLASS_NAMES.barDragging);
 
             const meta = this._barMeta.get(bar);
@@ -607,27 +652,8 @@ export default class TimeSchedule implements TimeScheduleInstance {
                 return;
             }
 
-            if (!this.setting.draggable) {
-                dragState = {
-                    pointerId: event.pointerId,
-                    startClientX: event.clientX,
-                    startClientY: event.clientY,
-                    initialLeft: 0,
-                    initialTop: 0,
-                    maxLeft: 0,
-                    minTop: 0,
-                    maxTop: 0,
-                    startTimelineEl: null,
-                    startTimelineIndex: -1,
-                    isDragging: false
-                };
-                return;
-            }
-
             const timelineEls = Array.from(this._main.querySelectorAll<HTMLElement>(classSelector(CLASS_NAMES.timeline)));
-            const barRect = bar.getBoundingClientRect();
-            const barCenterY = barRect.top + (barRect.height / 2);
-            const targetIndex = this._findTimelineIndexByY(timelineEls, barCenterY, state.startTimelineIndex);
+            const targetIndex = this._findTimelineIndexByY(timelineEls, event.clientY, state.startTimelineIndex);
 
             const oldTimelineIndex = state.startTimelineIndex;
             const targetTimelineEl = timelineEls[targetIndex];
@@ -662,6 +688,10 @@ export default class TimeSchedule implements TimeScheduleInstance {
             }
         };
 
+        bar.addEventListener('dragstart', (event: DragEvent) => {
+            event.preventDefault();
+        });
+
         bar.addEventListener('pointerdown', (event: PointerEvent) => {
             if (event.button !== 0) {
                 return;
@@ -669,6 +699,11 @@ export default class TimeSchedule implements TimeScheduleInstance {
             const target = event.target as HTMLElement | null;
             if (target && target.closest(classSelector(CLASS_NAMES.barResizeHandle))) {
                 return;
+            }
+
+            if (dragState) {
+                unbindDragListeners();
+                dragState = null;
             }
 
             if (!this.setting.draggable) {
@@ -685,6 +720,8 @@ export default class TimeSchedule implements TimeScheduleInstance {
                     startTimelineIndex: -1,
                     isDragging: false
                 };
+                window.addEventListener('pointerup', onDragEnd);
+                window.addEventListener('pointercancel', onDragCancel);
                 return;
             }
 
@@ -708,55 +745,9 @@ export default class TimeSchedule implements TimeScheduleInstance {
                 isDragging: false
             };
 
-            if (bar.setPointerCapture) {
-                bar.setPointerCapture(event.pointerId);
-            }
-        });
-
-        bar.addEventListener('pointermove', (event: PointerEvent) => {
-            if (!dragState || event.pointerId !== dragState.pointerId) {
-                return;
-            }
-            if (!this.setting.draggable) {
-                return;
-            }
-
-            const dx = event.clientX - dragState.startClientX;
-            const dy = event.clientY - dragState.startClientY;
-
-            if (!dragState.isDragging) {
-                if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) {
-                    return;
-                }
-                dragState.isDragging = true;
-                bar.classList.add(CLASS_NAMES.barDragging);
-            }
-
-            const step = this.setting.widthTimeX;
-            const snappedLeft = snapToStep(dragState.initialLeft + dx, step);
-            const clampedLeft = clamp(snappedLeft, 0, dragState.maxLeft);
-            const clampedTop = clamp(dragState.initialTop + dy, dragState.minTop, dragState.maxTop);
-
-            bar.style.left = toPx(clampedLeft);
-            bar.style.top = toPx(clampedTop);
-
-            const meta = this._barMeta.get(bar);
-            const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
-            if (scheduleItem) {
-                this._rewriteBarText(bar, scheduleItem, clampedLeft);
-            }
-        });
-
-        bar.addEventListener('pointerup', (event: PointerEvent) => {
-            finishDrag(event, false);
-        });
-
-        bar.addEventListener('pointercancel', (event: PointerEvent) => {
-            finishDrag(event, true);
-        });
-
-        bar.addEventListener('lostpointercapture', (event: PointerEvent) => {
-            finishDrag(event, true);
+            window.addEventListener('pointermove', onDragMove);
+            window.addEventListener('pointerup', onDragEnd);
+            window.addEventListener('pointercancel', onDragCancel);
         });
     }
 
@@ -776,16 +767,54 @@ export default class TimeSchedule implements TimeScheduleInstance {
             }
         };
 
+        const onResizeMove = (event: PointerEvent): void => {
+            if (!resizeState || event.pointerId !== resizeState.pointerId) {
+                return;
+            }
+
+            const step = this.setting.widthTimeX;
+            const minWidth = step;
+            const dx = event.clientX - resizeState.startClientX;
+
+            if (direction === 'e') {
+                const maxWidth = Math.max(minWidth, resizeState.totalWidth - resizeState.initialLeft);
+                const snappedWidth = snapToStep(resizeState.initialWidth + dx, step);
+                const newWidth = clamp(snappedWidth, minWidth, maxWidth);
+                bar.style.width = toPx(newWidth);
+                updatePreviewTime(resizeState.initialLeft, newWidth);
+            } else {
+                const rightEdge = resizeState.initialLeft + resizeState.initialWidth;
+                const maxLeft = Math.max(0, rightEdge - minWidth);
+                const snappedLeft = snapToStep(resizeState.initialLeft + dx, step);
+                const newLeft = clamp(snappedLeft, 0, maxLeft);
+                const newWidth = rightEdge - newLeft;
+                bar.style.left = toPx(newLeft);
+                bar.style.width = toPx(newWidth);
+                updatePreviewTime(newLeft, newWidth);
+            }
+        };
+
+        const onResizeEnd = (event: PointerEvent): void => {
+            finishResize(event, false);
+        };
+
+        const onResizeCancel = (event: PointerEvent): void => {
+            finishResize(event, true);
+        };
+
+        const unbindResizeListeners = (): void => {
+            window.removeEventListener('pointermove', onResizeMove);
+            window.removeEventListener('pointerup', onResizeEnd);
+            window.removeEventListener('pointercancel', onResizeCancel);
+        };
+
         const finishResize = (event: PointerEvent, cancelled: boolean): void => {
             if (!resizeState || event.pointerId !== resizeState.pointerId) {
                 return;
             }
             const state = resizeState;
             resizeState = null;
-
-            if (handle.hasPointerCapture && handle.hasPointerCapture(state.pointerId)) {
-                handle.releasePointerCapture(state.pointerId);
-            }
+            unbindResizeListeners();
             bar.classList.remove(CLASS_NAMES.barResizing);
 
             const meta = this._barMeta.get(bar);
@@ -831,6 +860,11 @@ export default class TimeSchedule implements TimeScheduleInstance {
             }
             event.stopPropagation();
 
+            if (resizeState) {
+                unbindResizeListeners();
+                resizeState = null;
+            }
+
             resizeState = {
                 pointerId: event.pointerId,
                 startClientX: event.clientX,
@@ -840,48 +874,9 @@ export default class TimeSchedule implements TimeScheduleInstance {
             };
 
             bar.classList.add(CLASS_NAMES.barResizing);
-            if (handle.setPointerCapture) {
-                handle.setPointerCapture(event.pointerId);
-            }
-        });
-
-        handle.addEventListener('pointermove', (event: PointerEvent) => {
-            if (!resizeState || event.pointerId !== resizeState.pointerId) {
-                return;
-            }
-
-            const step = this.setting.widthTimeX;
-            const minWidth = step;
-            const dx = event.clientX - resizeState.startClientX;
-
-            if (direction === 'e') {
-                const maxWidth = Math.max(minWidth, resizeState.totalWidth - resizeState.initialLeft);
-                const snappedWidth = snapToStep(resizeState.initialWidth + dx, step);
-                const newWidth = clamp(snappedWidth, minWidth, maxWidth);
-                bar.style.width = toPx(newWidth);
-                updatePreviewTime(resizeState.initialLeft, newWidth);
-            } else {
-                const rightEdge = resizeState.initialLeft + resizeState.initialWidth;
-                const maxLeft = Math.max(0, rightEdge - minWidth);
-                const snappedLeft = snapToStep(resizeState.initialLeft + dx, step);
-                const newLeft = clamp(snappedLeft, 0, maxLeft);
-                const newWidth = rightEdge - newLeft;
-                bar.style.left = toPx(newLeft);
-                bar.style.width = toPx(newWidth);
-                updatePreviewTime(newLeft, newWidth);
-            }
-        });
-
-        handle.addEventListener('pointerup', (event: PointerEvent) => {
-            finishResize(event, false);
-        });
-
-        handle.addEventListener('pointercancel', (event: PointerEvent) => {
-            finishResize(event, true);
-        });
-
-        handle.addEventListener('lostpointercapture', (event: PointerEvent) => {
-            finishResize(event, true);
+            window.addEventListener('pointermove', onResizeMove);
+            window.addEventListener('pointerup', onResizeEnd);
+            window.addEventListener('pointercancel', onResizeCancel);
         });
     }
 
