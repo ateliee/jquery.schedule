@@ -110,16 +110,14 @@ $schedule-scrollbar-track: #f1f5f9;
   }
 
   .sc-menu .sc-header-cell,
-  .sc-header .sc-time,
-  .sc-main-scroll .sc-time {
+  .sc-header .sc-time {
     padding: 0;
     line-height: var(--sc-header-height);
     height: var(--sc-header-height);
     display: block;
   }
 
-  .sc-header .sc-time,
-  .sc-main-scroll .sc-time {
+  .sc-header .sc-time {
     flex: none;
   }
 
@@ -144,6 +142,7 @@ $schedule-scrollbar-track: #f1f5f9;
   .timeline {
     position: relative;
     display: flex;
+    border-bottom: 1px solid var(--sc-border);
   }
 
   .sc-bar {
@@ -192,15 +191,12 @@ $schedule-scrollbar-track: #f1f5f9;
     &.is-draggable-disabled {
       cursor: pointer;
       opacity: 0.8;
+      touch-action: auto;
     }
 
     &.is-resizable-disabled {
       .sc-bar-resize-handle {
         display: none;
-
-        &:hover {
-          cursor: auto;
-        }
       }
     }
 
@@ -263,11 +259,6 @@ $schedule-scrollbar-track: #f1f5f9;
         border-radius: var(--sc-bar-radius) 0 0 var(--sc-bar-radius);
       }
     }
-  }
-
-  .timeline,
-  .sc-main .tb {
-    border-bottom: 1px solid var(--sc-border);
   }
 
   .sc-data {

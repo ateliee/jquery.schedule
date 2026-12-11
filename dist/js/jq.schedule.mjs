@@ -205,20 +205,26 @@ var TimeSchedule = class TimeSchedule {
 	*/
 	timelineData() {
 		const data = [];
-		const dataMap = data;
+		const rowMap = {};
 		const timelines = this.saveData.timeline;
 		const schedules = this.saveData.schedule;
-		for (const key in timelines) if (Object.prototype.hasOwnProperty.call(timelines, key)) {
-			const row = timelines[key];
-			row.schedule = [];
-			dataMap[key] = row;
+		for (let i = 0; i < this._timelineOrder.length; i++) {
+			const key = String(this._timelineOrder[i]);
+			const source = timelines[key];
+			if (!source) continue;
+			const row = {
+				...source,
+				schedule: []
+			};
+			data.push(row);
+			rowMap[key] = row;
 		}
 		for (let i = 0; i < schedules.length; i++) {
 			const d = schedules[i];
 			if (isUndefined(d.timeline)) continue;
 			const timelineKey = String(d.timeline);
-			if (isUndefined(dataMap[timelineKey])) continue;
-			dataMap[timelineKey].schedule.push(d);
+			if (isUndefined(rowMap[timelineKey])) continue;
+			rowMap[timelineKey].schedule.push(d);
 		}
 		return data;
 	}
@@ -474,8 +480,8 @@ var TimeSchedule = class TimeSchedule {
 	*/
 	_addScheduleData(timelineIndex, d) {
 		const data = d;
-		data.startTime = data.startTime ? data.startTime : this.calcStringTime(data.start);
-		data.endTime = data.endTime ? data.endTime : this.calcStringTime(data.end);
+		data.startTime = isNumber(data.startTime) ? data.startTime : this.calcStringTime(data.start);
+		data.endTime = isNumber(data.endTime) ? data.endTime : this.calcStringTime(data.end);
 		const setting = this.setting;
 		const saveData = this.saveData;
 		const st = Math.ceil((data.startTime - saveData.tableStartTime) / setting.widthTime);
@@ -546,6 +552,22 @@ var TimeSchedule = class TimeSchedule {
 				if (scheduleItem) this._rewriteBarText(bar, scheduleItem);
 				return;
 			}
+			if (!this.setting.draggable) {
+				dragState = {
+					pointerId: event.pointerId,
+					startClientX: event.clientX,
+					startClientY: event.clientY,
+					initialLeft: 0,
+					initialTop: 0,
+					maxLeft: 0,
+					minTop: 0,
+					maxTop: 0,
+					startTimelineEl: null,
+					startTimelineIndex: -1,
+					isDragging: false
+				};
+				return;
+			}
 			const timelineEls = Array.from(this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline)));
 			const barRect = bar.getBoundingClientRect();
 			const barCenterY = barRect.top + barRect.height / 2;
@@ -573,6 +595,22 @@ var TimeSchedule = class TimeSchedule {
 			if (event.button !== 0) return;
 			const target = event.target;
 			if (target && target.closest(classSelector(CLASS_NAMES.barResizeHandle))) return;
+			if (!this.setting.draggable) {
+				dragState = {
+					pointerId: event.pointerId,
+					startClientX: event.clientX,
+					startClientY: event.clientY,
+					initialLeft: 0,
+					initialTop: 0,
+					maxLeft: 0,
+					minTop: 0,
+					maxTop: 0,
+					startTimelineEl: null,
+					startTimelineIndex: -1,
+					isDragging: false
+				};
+				return;
+			}
 			const timelineEls = Array.from(this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline)));
 			const startTimelineEl = bar.closest(classSelector(CLASS_NAMES.timeline));
 			const startTimelineIndex = startTimelineEl ? timelineEls.indexOf(startTimelineEl) : -1;
@@ -610,7 +648,7 @@ var TimeSchedule = class TimeSchedule {
 			bar.style.top = toPx(clampedTop);
 			const meta = this._barMeta.get(bar);
 			const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
-			if (scheduleItem) this._rewriteBarText(bar, scheduleItem);
+			if (scheduleItem) this._rewriteBarText(bar, scheduleItem, clampedLeft);
 		});
 		bar.addEventListener("pointerup", (event) => {
 			finishDrag(event, false);
@@ -619,7 +657,7 @@ var TimeSchedule = class TimeSchedule {
 			finishDrag(event, true);
 		});
 		bar.addEventListener("lostpointercapture", (event) => {
-			finishDrag(event, false);
+			finishDrag(event, true);
 		});
 	}
 	/**
@@ -702,7 +740,7 @@ var TimeSchedule = class TimeSchedule {
 			finishResize(event, true);
 		});
 		handle.addEventListener("lostpointercapture", (event) => {
-			finishResize(event, false);
+			finishResize(event, true);
 		});
 	}
 	/**
@@ -796,10 +834,10 @@ var TimeSchedule = class TimeSchedule {
 	/**
 	* Update the time label inside a schedule bar.
 	*/
-	_rewriteBarText(node, data) {
+	_rewriteBarText(node, data, leftPx) {
 		const setting = this.setting;
 		const saveData = this.saveData;
-		const x = node.offsetLeft;
+		const x = isNumber(leftPx) ? leftPx : node.offsetLeft;
 		const start = saveData.tableStartTime + Math.round(x / setting.widthTimeX) * setting.widthTime;
 		const end = start + (data.endTime - data.startTime);
 		const timeEl = node.querySelector(classSelector(CLASS_NAMES.barTime));

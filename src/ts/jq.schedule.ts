@@ -121,16 +121,22 @@ export default class TimeSchedule implements TimeScheduleInstance {
      */
     public timelineData(): TimelineRowData[] {
         const data: TimelineRowData[] = [];
-        const dataMap = data as unknown as Record<string, TimelineRowData>;
+        const rowMap: Record<string, TimelineRowData> = {};
         const timelines = this.saveData.timeline;
         const schedules = this.saveData.schedule;
 
-        for (const key in timelines) {
-            if (Object.prototype.hasOwnProperty.call(timelines, key)) {
-                const row = timelines[key] as TimelineRowData;
-                row.schedule = [];
-                dataMap[key] = row;
+        for (let i = 0; i < this._timelineOrder.length; i++) {
+            const key = String(this._timelineOrder[i]);
+            const source = timelines[key];
+            if (!source) {
+                continue;
             }
+            const row: TimelineRowData = {
+                ...source,
+                schedule: []
+            };
+            data.push(row);
+            rowMap[key] = row;
         }
 
         for (let i = 0; i < schedules.length; i++) {
@@ -139,10 +145,10 @@ export default class TimeSchedule implements TimeScheduleInstance {
                 continue;
             }
             const timelineKey = String(d.timeline);
-            if (isUndefined(dataMap[timelineKey])) {
+            if (isUndefined(rowMap[timelineKey])) {
                 continue;
             }
-            dataMap[timelineKey].schedule.push(d);
+            rowMap[timelineKey].schedule.push(d);
         }
 
         return data;
@@ -484,8 +490,8 @@ export default class TimeSchedule implements TimeScheduleInstance {
      */
     private _addScheduleData(timelineIndex: number, d: ScheduleData): number {
         const data = d;
-        data.startTime = data.startTime ? data.startTime : this.calcStringTime(data.start);
-        data.endTime = data.endTime ? data.endTime : this.calcStringTime(data.end);
+        data.startTime = isNumber(data.startTime) ? data.startTime : this.calcStringTime(data.start);
+        data.endTime = isNumber(data.endTime) ? data.endTime : this.calcStringTime(data.end);
 
         const setting = this.setting;
         const saveData = this.saveData;
@@ -601,6 +607,23 @@ export default class TimeSchedule implements TimeScheduleInstance {
                 return;
             }
 
+            if (!this.setting.draggable) {
+                dragState = {
+                    pointerId: event.pointerId,
+                    startClientX: event.clientX,
+                    startClientY: event.clientY,
+                    initialLeft: 0,
+                    initialTop: 0,
+                    maxLeft: 0,
+                    minTop: 0,
+                    maxTop: 0,
+                    startTimelineEl: null,
+                    startTimelineIndex: -1,
+                    isDragging: false
+                };
+                return;
+            }
+
             const timelineEls = Array.from(this._main.querySelectorAll<HTMLElement>(classSelector(CLASS_NAMES.timeline)));
             const barRect = bar.getBoundingClientRect();
             const barCenterY = barRect.top + (barRect.height / 2);
@@ -645,6 +668,23 @@ export default class TimeSchedule implements TimeScheduleInstance {
             }
             const target = event.target as HTMLElement | null;
             if (target && target.closest(classSelector(CLASS_NAMES.barResizeHandle))) {
+                return;
+            }
+
+            if (!this.setting.draggable) {
+                dragState = {
+                    pointerId: event.pointerId,
+                    startClientX: event.clientX,
+                    startClientY: event.clientY,
+                    initialLeft: 0,
+                    initialTop: 0,
+                    maxLeft: 0,
+                    minTop: 0,
+                    maxTop: 0,
+                    startTimelineEl: null,
+                    startTimelineIndex: -1,
+                    isDragging: false
+                };
                 return;
             }
 
@@ -703,7 +743,7 @@ export default class TimeSchedule implements TimeScheduleInstance {
             const meta = this._barMeta.get(bar);
             const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
             if (scheduleItem) {
-                this._rewriteBarText(bar, scheduleItem);
+                this._rewriteBarText(bar, scheduleItem, clampedLeft);
             }
         });
 
@@ -716,7 +756,7 @@ export default class TimeSchedule implements TimeScheduleInstance {
         });
 
         bar.addEventListener('lostpointercapture', (event: PointerEvent) => {
-            finishDrag(event, false);
+            finishDrag(event, true);
         });
     }
 
@@ -841,7 +881,7 @@ export default class TimeSchedule implements TimeScheduleInstance {
         });
 
         handle.addEventListener('lostpointercapture', (event: PointerEvent) => {
-            finishResize(event, false);
+            finishResize(event, true);
         });
     }
 
@@ -970,10 +1010,10 @@ export default class TimeSchedule implements TimeScheduleInstance {
     /**
      * Update the time label inside a schedule bar.
      */
-    private _rewriteBarText(node: HTMLElement, data: ScheduleData): void {
+    private _rewriteBarText(node: HTMLElement, data: ScheduleData, leftPx?: number): void {
         const setting = this.setting;
         const saveData = this.saveData;
-        const x = node.offsetLeft;
+        const x = isNumber(leftPx) ? leftPx : node.offsetLeft;
         const start = saveData.tableStartTime + (Math.round(x / setting.widthTimeX) * setting.widthTime);
         const end = start + (data.endTime - data.startTime);
         const timeEl = node.querySelector(classSelector(CLASS_NAMES.barTime));
