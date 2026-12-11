@@ -1,6 +1,6 @@
 {
   "name": "@ateliee/jq.schedule",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "description": "Vanilla JavaScript time schedule plugin",
   "main": "dist/js/jq.schedule.js",
   "module": "dist/js/jq.schedule.mjs",
