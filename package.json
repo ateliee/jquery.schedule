@@ -1,6 +1,6 @@
 {
   "name": "@ateliee/jq.schedule",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Vanilla JavaScript time schedule plugin",
   "main": "dist/js/jq.schedule.js",
   "module": "dist/js/jq.schedule.mjs",
@@ -31,7 +31,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ateliee/jquery.schedule.git"
+    "url": "git+https://github.com/ateliee/jq.schedule.git"
   },
   "keywords": [
     "javascript",
@@ -46,9 +46,9 @@
   "author": "ateliee <info@ateliee.com> (https://ateliee.com)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/ateliee/jquery.schedule/issues"
+    "url": "https://github.com/ateliee/jq.schedule/issues"
   },
-  "homepage": "https://github.com/ateliee/jquery.schedule#readme",
+  "homepage": "https://github.com/ateliee/jq.schedule#readme",
   "engines": {
     "node": ">=24.0.0",
     "npm": ">=11.0.0"
