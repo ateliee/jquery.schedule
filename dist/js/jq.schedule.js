@@ -1,847 +1,914 @@
-"use strict";
-
-(function ($) {
-  'use strict';
-
-  const PLUGIN_NAME = 'jqSchedule';
-  var methods = {
-    /**
-     *
-     * @param {string} str
-     * @returns {number}
-     */
-    calcStringTime: function (str) {
-      let slice = str.split(':');
-      let h = Number(slice[0]) * 60 * 60;
-      let i = Number(slice[1]) * 60;
-      return h + i;
-    },
-    /**
-     *
-     * @param {number} val
-     * @returns {string}
-     */
-    formatTime: function (val) {
-      let i1 = val % 3600;
-      let h = '' + Math.floor(val / 36000) + Math.floor(val / 3600 % 10);
-      let i = '' + Math.floor(i1 / 600) + Math.floor(i1 / 60 % 10);
-      return h + ':' + i;
-    },
-    /**
-     * 設定データの保存
-     *
-     * @param {Options} data
-     * @returns {*}
-     */
-    _saveSettingData: function (data) {
-      return this.data(PLUGIN_NAME + 'Setting', data);
-    },
-    /**
-     * 設定データの取得
-     *
-     * @returns Options
-     */
-    _loadSettingData: function () {
-      return this.data(PLUGIN_NAME + 'Setting');
-    },
-    /**
-     * 保存データの保存
-     *
-     * @param {SaveData} data
-     * @returns {*}
-     */
-    _saveData: function (data) {
-      let d = $.extend({
-        tableStartTime: 0,
-        tableEndTime: 0,
-        schedule: [],
-        timeline: []
-      }, data);
-      return this.data(PLUGIN_NAME, d);
-    },
-    /**
-     * 保存データの取得
-     *
-     * @returns SaveData
-     */
-    _loadData: function () {
-      return this.data(PLUGIN_NAME);
-    },
-    /**
-     * スケジュールの取得
-     *
-     * @returns ScheduleData[]
-     */
-    scheduleData: function () {
-      let $this = $(this);
-      let saveData = methods._loadData.apply($this);
-      if (saveData) {
-        return saveData.schedule;
-      }
-      return [];
-    },
-    /**
-     * get timelineData
-     * @returns {any[]}
-     */
-    timelineData: function () {
-      let $this = $(this);
-      let saveData = methods._loadData.apply($this);
-      let data = [];
-      let i;
-      for (i in saveData.timeline) {
-        data[i] = saveData.timeline[i];
-        data[i].schedule = [];
-      }
-      for (i in saveData.schedule) {
-        var d = saveData.schedule[i];
-        if (typeof d.timeline === 'undefined') {
-          continue;
-        }
-        if (typeof data[d.timeline] === 'undefined') {
-          continue;
-        }
-        data[d.timeline].schedule.push(d);
-      }
-      return data;
-    },
-    /**
-     * reset data
-     */
-    resetData: function () {
-      return this.each(function () {
-        let $this = $(this);
-        let saveData = methods._loadData.apply($this);
-        saveData.schedule = [];
-        methods._saveData.apply($this, [saveData]);
-        $this.find('.sc_bar').remove();
-        for (var i in saveData.timeline) {
-          saveData.timeline[i].schedule = [];
-          methods._resizeRow.apply($this, [i, 0]);
-        }
-        methods._saveData.apply($this, [saveData]);
-      });
-    },
-    /**
-     * add schedule data
-     *
-     * @param {number} timeline
-     * @param {object} data
-     * @returns {methods}
-     */
-    addSchedule: function (timeline, data) {
-      return this.each(function () {
-        let $this = $(this);
-        let d = {
-          start: data.start,
-          end: data.end,
-          startTime: methods.calcStringTime(data.start),
-          endTime: methods.calcStringTime(data.end),
-          text: data.text,
-          timeline: timeline
-        };
-        if (data.data) {
-          d.data = data.data;
-        }
-        methods._addScheduleData.apply($this, [timeline, d]);
-        methods._resetBarPosition.apply($this, [timeline]);
-      });
-    },
-    /**
-     * add schedule data
-     *
-     * @param {number} timeline
-     * @param {object} data
-     * @returns {methods}
-     */
-    addRow: function (timeline, data) {
-      return this.each(function () {
-        let $this = $(this);
-        methods._addRow.apply($this, [timeline, data]);
-      });
-    },
-    /**
-     * clear row
-     *
-     * @returns {methods}
-     */
-    resetRowData: function () {
-      return this.each(function () {
-        let $this = $(this);
-        let data = methods._loadData.apply($this);
-        data.schedule = [];
-        data.timeline = [];
-        methods._saveData.apply($this, [data]);
-        $this.find('.sc_bar').remove();
-        $this.find('.timeline').remove();
-        $this.find('.sc_data').height(0);
-      });
-    },
-    /**
-     * clear row
-     *
-     * @param {object} data
-     * @returns {methods}
-     */
-    setRows: function (data) {
-      return this.each(function () {
-        let $this = $(this);
-        methods.resetRowData.apply($this, []);
-        for (var timeline in data) {
-          methods.addRow.apply($this, [timeline, data[timeline]]);
-        }
-      });
-    },
-    /**
-     * switch draggable
-     * @param {boolean} enable
-     */
-    setDraggable: function (enable) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        if (enable !== setting.draggable) {
-          setting.draggable = enable;
-          methods._saveSettingData.apply($this, setting);
-          if (enable) {
-            $this.find('.sc_bar').draggable('enable');
-          } else {
-            $this.find('.sc_bar').draggable('disable');
-          }
-        }
-      });
-    },
-    /**
-     * switch resizable
-     * @param {boolean} enable
-     */
-    setResizable: function (enable) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        if (enable !== setting.resizable) {
-          setting.resizable = enable;
-          methods._saveSettingData.apply($this, setting);
-          if (enable) {
-            $this.find('.sc_bar').resizable('enable');
-          } else {
-            $this.find('.sc_bar').resizable('disable');
-          }
-        }
-      });
-    },
-    /**
-     * 現在のタイムライン番号を取得
-     *
-     * @param node
-     * @param top
-     * @returns {number}
-     */
-    _getTimeLineNumber: function (node, top) {
-      let $this = $(this);
-      let setting = methods._loadSettingData.apply($this);
-      let num = 0;
-      let n = 0;
-      let tn = Math.ceil(top / (setting.timeLineY + setting.timeLinePaddingTop + setting.timeLinePaddingBottom));
-      for (var i in setting.rows) {
-        let r = setting.rows[i];
-        let tr = 0;
-        if (typeof r.schedule === 'object') {
-          tr = r.schedule.length;
-        }
-        if (node && node.timeline) {
-          tr++;
-        }
-        n += Math.max(tr, 1);
-        if (n >= tn) {
-          break;
-        }
-        num++;
-      }
-      return num;
-    },
-    /**
-     * 背景データ追加
-     *
-     * @param {ScheduleData} data
-     */
-    _addScheduleBgData: function (data) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let st = Math.ceil((data.startTime - saveData.tableStartTime) / setting.widthTime);
-        let et = Math.floor((data.endTime - saveData.tableStartTime) / setting.widthTime);
-        let $bar = $('<div class="sc_bgBar"><span class="text"></span></div>');
-        $bar.css({
-          left: st * setting.widthTimeX,
-          top: 0,
-          width: (et - st) * setting.widthTimeX,
-          height: $this.find('.sc_main .timeline').eq(data.timeline).height()
-        });
-        if (data.text) {
-          $bar.find('.text').text(data.text);
-        }
-        if (data.class) {
-          $bar.addClass(data.class);
-        }
-        // $element.find('.sc_main').append($bar);
-        $this.find('.sc_main .timeline').eq(data.timeline).append($bar);
-      });
-    },
-    /**
-     * スケジュール追加
-     *
-     * @param timeline
-     * @param {ScheduleData} d
-     * @returns {number}
-     */
-    _addScheduleData: function (timeline, d) {
-      let data = d;
-      data.startTime = data.startTime ? data.startTime : methods.calcStringTime(data.start);
-      data.endTime = data.endTime ? data.endTime : methods.calcStringTime(data.end);
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let st = Math.ceil((data.startTime - saveData.tableStartTime) / setting.widthTime);
-        let et = Math.floor((data.endTime - saveData.tableStartTime) / setting.widthTime);
-        let $bar = $('<div class="sc_bar"><span class="head"><span class="time"></span></span><span class="text"></span></div>');
-        let stext = methods.formatTime(data.startTime);
-        let etext = methods.formatTime(data.endTime);
-        let snum = methods._getScheduleCount.apply($this, [data.timeline]);
-        $bar.css({
-          left: st * setting.widthTimeX,
-          top: snum * setting.timeLineY + setting.timeLinePaddingTop,
-          width: (et - st) * setting.widthTimeX,
-          height: setting.timeLineY
-        });
-        $bar.find('.time').text(stext + '-' + etext);
-        if (data.text) {
-          $bar.find('.text').text(data.text);
-        }
-        if (data.class) {
-          $bar.addClass(data.class);
-        }
-        // $this.find('.sc_main').append($bar);
-        var $row = $this.find('.sc_main .timeline').eq(timeline);
-        $row.append($bar);
-        // データの追加
-        saveData.schedule.push(data);
-        methods._saveData.apply($this, [saveData]);
-        // コールバックがセットされていたら呼出
-        if (setting.onAppendSchedule) {
-          setting.onAppendSchedule.apply($this, [$bar, data]);
-        }
-        // key
-        var key = saveData.schedule.length - 1;
-        $bar.data('sc_key', key);
-        $bar.on('mouseup', function () {
-          // コールバックがセットされていたら呼出
-          if (setting.onClick) {
-            if ($(this).data('dragCheck') !== true && $(this).data('resizeCheck') !== true) {
-              let $n = $(this);
-              let scKey = $n.data('sc_key');
-              setting.onClick.apply($this, [$n, saveData.schedule[scKey]]);
-            }
-          }
-        });
-        var $node = $this.find('.sc_bar');
-        let currentNode = null;
-        // move node.
-        $node.draggable({
-          grid: [setting.widthTimeX, 1],
-          containment: $this.find('.sc_main'),
-          helper: 'original',
-          start: function (event, ui) {
-            let node = {};
-            node.node = this;
-            node.offsetTop = ui.position.top;
-            node.offsetLeft = ui.position.left;
-            node.currentTop = ui.position.top;
-            node.currentLeft = ui.position.left;
-            node.timeline = methods._getTimeLineNumber.apply($this, [currentNode, ui.position.top]);
-            node.nowTimeline = node.timeline;
-            currentNode = node;
-          },
-          /**
-           *
-           * @param {Event} event
-           * @param {function} ui
-           * @returns {boolean}
-           */
-          drag: function (event, ui) {
-            $(this).data('dragCheck', true);
-            if (!currentNode) {
-              return false;
-            }
-            let $moveNode = $(this);
-            let scKey = $moveNode.data('sc_key');
-            let timelineNum = methods._getTimeLineNumber.apply($this, [currentNode, ui.position.top]);
-            ui.position.left = Math.floor(ui.position.left / setting.widthTimeX) * setting.widthTimeX;
-            if (currentNode.nowTimeline !== timelineNum) {
-              // 現在のタイムライン
-              currentNode.nowTimeline = timelineNum;
-            }
-            currentNode.currentTop = ui.position.top;
-            currentNode.currentLeft = ui.position.left;
-            // テキスト変更
-            methods._rewriteBarText.apply($this, [$moveNode, saveData.schedule[scKey]]);
-            return true;
-          },
-          // 要素の移動が終った後の処理
-          stop: function () {
-            $(this).data('dragCheck', false);
-            currentNode = null;
-            let $n = $(this);
-            let scKey = $n.data('sc_key');
-            let x = $n.position().left;
-            // var w = $n.width();
-            let start = saveData.tableStartTime + Math.floor(x / setting.widthTimeX) * setting.widthTime;
-            // var end = saveData.tableStartTime + (Math.floor((x + w) / setting.widthTimeX) * setting.widthTime);
-            let end = start + (saveData.schedule[scKey].endTime - saveData.schedule[scKey].startTime);
-            saveData.schedule[scKey].start = methods.formatTime(start);
-            saveData.schedule[scKey].end = methods.formatTime(end);
-            saveData.schedule[scKey].startTime = start;
-            saveData.schedule[scKey].endTime = end;
-            // コールバックがセットされていたら呼出
-            if (setting.onChange) {
-              setting.onChange.apply($this, [$n, saveData.schedule[scKey]]);
-            }
-          }
-        });
-        let resizableHandles = ['e'];
-        if (setting.resizableLeft) {
-          resizableHandles.push('w');
-        }
-        $node.resizable({
-          handles: resizableHandles.join(','),
-          grid: [setting.widthTimeX, setting.timeLineY - setting.timeBorder],
-          minWidth: setting.widthTimeX,
-          containment: $this.find('.sc_main_scroll'),
-          start: function () {
-            let $n = $(this);
-            $n.data('resizeCheck', true);
-          },
-          resize: function (ev, ui) {
-            // box-sizing: border-box; に対応
-            ui.element.height(ui.size.height);
-            ui.element.width(ui.size.width);
-          },
-          // 要素の移動が終った後の処理
-          stop: function () {
-            let $n = $(this);
-            let scKey = $n.data('sc_key');
-            let x = $n.position().left;
-            let w = $n.outerWidth();
-            let start = saveData.tableStartTime + Math.floor(x / setting.widthTimeX) * setting.widthTime;
-            let end = saveData.tableStartTime + Math.floor((x + w) / setting.widthTimeX) * setting.widthTime;
-            let timelineNum = saveData.schedule[scKey].timeline;
-            saveData.schedule[scKey].start = methods.formatTime(start);
-            saveData.schedule[scKey].end = methods.formatTime(end);
-            saveData.schedule[scKey].startTime = start;
-            saveData.schedule[scKey].endTime = end;
-
-            // 高さ調整
-            methods._resetBarPosition.apply($this, [timelineNum]);
-            // テキスト変更
-            methods._rewriteBarText.apply($this, [$n, saveData.schedule[scKey]]);
-            $n.data('resizeCheck', false);
-            // コールバックがセットされていたら呼出
-            if (setting.onChange) {
-              setting.onChange.apply($this, [$n, saveData.schedule[scKey]]);
-            }
-          }
-        });
-        if (setting.draggable === false) {
-          $node.draggable('disable');
-        }
-        if (setting.resizable === false) {
-          $node.resizable('disable');
-        }
-        return key;
-      });
-    },
-    /**
-     * スケジュール数の取得
-     *
-     * @param {number} n row number
-     * @returns {number}
-     */
-    _getScheduleCount: function (n) {
-      let $this = $(this);
-      let saveData = methods._loadData.apply($this);
-      let num = 0;
-      for (let i in saveData.schedule) {
-        if (saveData.schedule[i].timeline === n) {
-          num++;
-        }
-      }
-      return num;
-    },
-    /**
-     * add rows
-     *
-     * @param timeline
-     * @param row
-     */
-    _addRow: function (timeline, row) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let id = $this.find('.sc_main .timeline').length;
-        let html;
-        html = '';
-        html += '<div class="timeline"></div>';
-        let $data = $(html);
-        if (row.title) {
-          $data.append('<span class="timeline-title">' + row.title + '</span>');
-        }
-        if (row.subtitle) {
-          $data.append('<span class="timeline-subtitle">' + row.subtitle + '</span>');
-        }
-        // event call
-        if (setting.onInitRow) {
-          setting.onInitRow.apply($this, [$data, row]);
-        }
-        $this.find('.sc_data_scroll').append($data);
-        html = '';
-        html += '<div class="timeline"></div>';
-        let $timeline = $(html);
-        for (var t = saveData.tableStartTime; t < saveData.tableEndTime; t += setting.widthTime) {
-          var $tl = $('<div class="tl"></div>');
-          $tl.outerWidth(setting.widthTimeX);
-          $tl.data('time', methods.formatTime(t));
-          $tl.data('timeline', timeline);
-          $timeline.append($tl);
-        }
-        // クリックイベント
-        // left click
-        $timeline.find('.tl').on('click', function () {
-          if (setting.onScheduleClick) {
-            setting.onScheduleClick.apply($this, [this, $(this).data('time'), $(this).data('timeline'), saveData.timeline[$(this).data('timeline')]]);
-          }
-        });
-        // right click
-        $timeline.find('.tl').on('contextmenu', function () {
-          if (setting.onScheduleClick) {
-            setting.onScheduleClick.apply($this, [this, $(this).data('time'), $(this).data('timeline'), saveData.timeline[$(this).data('timeline')]]);
-          }
-          return false;
-        });
-        $this.find('.sc_main').append($timeline);
-        saveData.timeline[timeline] = row;
-        methods._saveData.apply($this, [saveData]);
-        if (row.class && row.class !== '') {
-          $this.find('.sc_data .timeline').eq(id).addClass(row.class);
-          $this.find('.sc_main .timeline').eq(id).addClass(row.class);
-        }
-        // スケジュールタイムライン
-        if (row.schedule) {
-          for (var i in row.schedule) {
-            var bdata = row.schedule[i];
-            var s = bdata.start ? bdata.start : methods.calcStringTime(bdata.startTime);
-            var e = bdata.end ? bdata.end : methods.calcStringTime(bdata.endTime);
-            var data = {};
-            data.start = s;
-            data.end = e;
-            if (bdata.text) {
-              data.text = bdata.text;
-            }
-            data.timeline = timeline;
-            data.data = {};
-            if (bdata.data) {
-              data.data = bdata.data;
-            }
-            methods._addScheduleData.apply($this, [id, data]);
-          }
-        }
-        // 高さの調整
-        methods._resetBarPosition.apply($this, [id]);
-        $this.find('.sc_main .timeline').eq(id).droppable({
-          accept: '.sc_bar',
-          drop: function (ev, ui) {
-            let node = ui.draggable;
-            let scKey = node.data('sc_key');
-            let nowTimelineNum = saveData.schedule[scKey].timeline;
-            let timelineNum = $this.find('.sc_main .timeline').index(this);
-            // タイムラインの変更
-            saveData.schedule[scKey].timeline = timelineNum;
-            node.appendTo(this);
-            // 高さ調整
-            methods._resetBarPosition.apply($this, [nowTimelineNum]);
-            methods._resetBarPosition.apply($this, [timelineNum]);
-          }
-        });
-        // コールバックがセットされていたら呼出
-        if (setting.onAppendRow) {
-          $this.find('.sc_main .timeline').eq(id).find('.sc_bar').each(function () {
-            let $n = $(this);
-            let scKey = $n.data('sc_key');
-            setting.onAppendRow.apply($this, [$n, saveData.schedule[scKey]]);
-          });
-        }
-      });
-    },
-    /**
-     * テキストの変更
-     *
-     * @param {jQuery} node
-     * @param {Object} data
-     */
-    _rewriteBarText: function (node, data) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let x = node.position().left;
-        // var w = node.width();
-        let start = saveData.tableStartTime + Math.floor(x / setting.widthTimeX) * setting.widthTime;
-        // var end = saveData.tableStartTime + (Math.floor((x + w) / setting.widthTimeX) * setting.widthTime);
-        let end = start + (data.endTime - data.startTime);
-        let html = methods.formatTime(start) + '-' + methods.formatTime(end);
-        $(node).find('.time').html(html);
-      });
-    },
-    /**
-     *
-     * @param {Number} n
-     */
-    _resetBarPosition: function (n) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        // 要素の並び替え
-        let $barList = $this.find('.sc_main .timeline').eq(n).find('.sc_bar');
-        let codes = [],
-          check = [];
-        let h = 0;
-        let $e1, $e2;
-        let c1, c2, s1, s2, e1, e2;
-        let i;
-        for (i = 0; i < $barList.length; i++) {
-          codes[i] = {
-            code: i,
-            x: $($barList[i]).position().left
-          };
-        }
-        // ソート
-        codes.sort(function (a, b) {
-          if (a.x < b.x) {
-            return -1;
-          }
-          if (a.x > b.x) {
-            return 1;
-          }
-          return 0;
-        });
-        for (i = 0; i < codes.length; i++) {
-          c1 = codes[i].code;
-          $e1 = $($barList[c1]);
-          for (h = 0; h < check.length; h++) {
-            let next = false;
-            for (var j = 0; j < check[h].length; j++) {
-              c2 = check[h][j];
-              $e2 = $($barList[c2]);
-              s1 = $e1.position().left;
-              e1 = $e1.position().left + $e1.outerWidth();
-              s2 = $e2.position().left;
-              e2 = $e2.position().left + $e2.outerWidth();
-              if (s1 < e2 && e1 > s2) {
-                next = true;
-                continue;
-              }
-            }
-            if (!next) {
-              break;
-            }
-          }
-          if (!check[h]) {
-            check[h] = [];
-          }
-          $e1.css({
-            top: h * setting.timeLineY + setting.timeLinePaddingTop
-          });
-          check[h][check[h].length] = c1;
-        }
-        // 高さの調整
-        methods._resizeRow.apply($this, [n, check.length]);
-      });
-    },
-    /**
-     *
-     * @param n
-     * @param height
-     */
-    _resizeRow: function (n, height) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let h = Math.max(height, 1);
-        $this.find('.sc_data .timeline').eq(n).outerHeight(h * setting.timeLineY + setting.timeLineBorder + setting.timeLinePaddingTop + setting.timeLinePaddingBottom);
-        $this.find('.sc_main .timeline').eq(n).outerHeight(h * setting.timeLineY + setting.timeLineBorder + setting.timeLinePaddingTop + setting.timeLinePaddingBottom);
-        $this.find('.sc_main .timeline').eq(n).find('.sc_bgBar').each(function () {
-          $(this).outerHeight($(this).closest('.timeline').outerHeight());
-        });
-        $this.find('.sc_data').outerHeight($this.find('.sc_main_box').outerHeight());
-      });
-    },
-    /**
-     * resizeWindow
-     */
-    _resizeWindow: function () {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let scWidth = $this.width();
-        let scMainWidth = scWidth - setting.dataWidth - setting.verticalScrollbar;
-        let cellNum = Math.floor((saveData.tableEndTime - saveData.tableStartTime) / setting.widthTime);
-        $this.find('.sc_header_cell').width(setting.dataWidth);
-        $this.find('.sc_data,.sc_data_scroll').width(setting.dataWidth);
-        $this.find('.sc_header').width(scMainWidth);
-        $this.find('.sc_main_box').width(scMainWidth);
-        $this.find('.sc_header_scroll').width(setting.widthTimeX * cellNum);
-        $this.find('.sc_main_scroll').width(setting.widthTimeX * cellNum);
-      });
-    },
-    /**
-     * move all cells of the right of the specified time line cell
-     *
-     * @param timeline
-     * @param baseTimeLineCell
-     * @param moveWidth
-     */
-    _moveSchedules: function (timeline, baseTimeLineCell, moveWidth) {
-      return this.each(function () {
-        let $this = $(this);
-        let setting = methods._loadSettingData.apply($this);
-        let saveData = methods._loadData.apply($this);
-        let $barList = $this.find('.sc_main .timeline').eq(timeline).find('.sc_bar');
-        for (let i = 0; i < $barList.length; i++) {
-          let $bar = $($barList[i]);
-          if (baseTimeLineCell.position().left <= $bar.position().left) {
-            let v1 = $bar.position().left + setting.widthTimeX * moveWidth;
-            let v2 = Math.floor((saveData.tableEndTime - saveData.tableStartTime) / setting.widthTime) * setting.widthTimeX - $bar.outerWidth();
-            $bar.css({
-              left: Math.max(0, Math.min(v1, v2))
-            });
-            let scKey = $bar.data('sc_key');
-            let start = saveData.tableStartTime + Math.floor($bar.position().left / setting.widthTimeX) * setting.widthTime;
-            let end = start + (saveData.schedule[scKey].end - saveData.schedule[scKey].start);
-            saveData.schedule[scKey].start = methods.formatTime(start);
-            saveData.schedule[scKey].end = methods.formatTime(end);
-            saveData.schedule[scKey].startTime = start;
-            saveData.schedule[scKey].endTime = end;
-            methods._rewriteBarText.apply($this, [$bar, saveData.schedule[scKey]]);
-
-            // if setting
-            if (setting.onChange) {
-              setting.onChange.apply($this, [$bar, saveData.schedule[scKey]]);
-            }
-          }
-        }
-        methods._resetBarPosition.apply($this, [timeline]);
-      });
-    },
-    /**
-     * initialize
-     */
-    init: function (options) {
-      return this.each(function () {
-        let $this = $(this);
-        let config = $.extend({
-          className: 'jq-schedule',
-          rows: {},
-          startTime: '07:00',
-          endTime: '19:30',
-          widthTimeX: 25,
-          // 1cell辺りの幅(px)
-          widthTime: 600,
-          // 区切り時間(秒)
-          timeLineY: 50,
-          // timeline height(px)
-          timeLineBorder: 1,
-          // timeline height border
-          timeBorder: 1,
-          // border width
-          timeLinePaddingTop: 0,
-          timeLinePaddingBottom: 0,
-          headTimeBorder: 1,
-          // time border width
-          dataWidth: 160,
-          // data width
-          verticalScrollbar: 0,
-          // vertical scrollbar width
-          bundleMoveWidth: 1,
-          // width to move all schedules to the right of the clicked time cell
-          draggable: true,
-          resizable: true,
-          resizableLeft: false,
-          // event
-          onInitRow: null,
-          onChange: null,
-          onClick: null,
-          onAppendRow: null,
-          onAppendSchedule: null,
-          onScheduleClick: null
-        }, options);
-        methods._saveSettingData.apply($this, [config]);
-        let tableStartTime = methods.calcStringTime(config.startTime);
-        let tableEndTime = methods.calcStringTime(config.endTime);
-        tableStartTime -= tableStartTime % config.widthTime;
-        tableEndTime -= tableEndTime % config.widthTime;
-        methods._saveData.apply($this, [{
-          tableStartTime: tableStartTime,
-          tableEndTime: tableEndTime
-        }]);
-        let html = '' + '<div class="sc_menu">' + '\n' + '<div class="sc_header_cell"><span>&nbsp;</span></div>' + '\n' + '<div class="sc_header">' + '\n' + '<div class="sc_header_scroll"></div>' + '\n' + '</div>' + '\n' + '</div>' + '\n' + '<div class="sc_wrapper">' + '\n' + '<div class="sc_data">' + '\n' + '<div class="sc_data_scroll"></div>' + '\n' + '</div>' + '\n' + '<div class="sc_main_box">' + '\n' + '<div class="sc_main_scroll">' + '\n' + '<div class="sc_main"></div>' + '\n' + '</div>' + '\n' + '</div>' + '\n' + '</div>';
-        $this.append(html);
-        $this.addClass(config.className);
-        $this.find('.sc_main_box').on('scroll', function () {
-          $this.find('.sc_data_scroll').css('top', $(this).scrollTop() * -1);
-          $this.find('.sc_header_scroll').css('left', $(this).scrollLeft() * -1);
-        });
-        // add time cell
-        // var cellNum = Math.floor((tableEndTime - tableStartTime) / config.widthTime);
-        let beforeTime = -1;
-        for (let t = tableStartTime; t < tableEndTime; t += config.widthTime) {
-          if (beforeTime < 0 || Math.floor(beforeTime / 3600) !== Math.floor(t / 3600)) {
-            html = '';
-            html += '<div class="sc_time">' + methods.formatTime(t) + '</div>';
-            let $time = $(html);
-            let cn = Number(Math.min(Math.ceil((t + config.widthTime) / 3600) * 3600, tableEndTime) - t);
-            let cellNum = Math.floor(cn / config.widthTime);
-            $time.width(cellNum * config.widthTimeX);
-            $this.find('.sc_header_scroll').append($time);
-            beforeTime = t;
-          }
-        }
-        $(window).on('resize', function () {
-          methods._resizeWindow.apply($this);
-        }).trigger('resize');
-
-        // addrow
-        for (let i in config.rows) {
-          methods._addRow.apply($this, [i, config.rows[i]]);
-        }
-      });
-    }
-  };
-  /**
-   *
-   * @param {Object|string} method
-   * @returns {jQuery|methods|*}
-   */
-  $.fn.timeSchedule = function (method) {
-    // Method calling logic
-    if (methods[method]) {
-      return methods[method].apply(this, Array.prototype.slice.call(arguments, 1));
-    } else if (typeof method === 'object' || !method) {
-      return methods.init.apply(this, arguments);
-    }
-    $.error('Method ' + method + ' does not exist on jQuery.timeSchedule');
-    return this;
-  };
-})(jQuery);
+(function(global, factory) {
+	typeof exports === "object" && typeof module !== "undefined" ? module.exports = factory() : typeof define === "function" && define.amd ? define([], factory) : (global = typeof globalThis !== "undefined" ? globalThis : global || self, global.TimeSchedule = factory());
+})(this, function() {
+	// src/ts/config.ts
+	var CLASS_NAMES = {
+		root: "jq-schedule",
+		menu: "sc-menu",
+		headerCell: "sc-header-cell",
+		header: "sc-header",
+		headerScroll: "sc-header-scroll",
+		time: "sc-time",
+		wrapper: "sc-wrapper",
+		data: "sc-data",
+		dataScroll: "sc-data-scroll",
+		mainBox: "sc-main-box",
+		mainScroll: "sc-main-scroll",
+		main: "sc-main",
+		timeline: "timeline",
+		timelineTitle: "timeline-title",
+		timelineSubtitle: "timeline-subtitle",
+		timelineCell: "tl",
+		bgBar: "sc-bg-bar",
+		bar: "sc-bar",
+		barHead: "head",
+		barTime: "time",
+		barText: "text",
+		barDragging: "sc-bar-dragging",
+		barResizing: "sc-bar-resizing",
+		barResizeHandle: "sc-bar-resize-handle",
+		barResizeE: "sc-bar-resize-e",
+		barResizeW: "sc-bar-resize-w",
+		draggableDisabled: "is-draggable-disabled",
+		resizableDisabled: "is-resizable-disabled"
+	};
+	var DEFAULT_OPTIONS = {
+		className: CLASS_NAMES.root,
+		rows: {},
+		startTime: "07:00",
+		endTime: "19:30",
+		widthTimeX: 25,
+		widthTime: 600,
+		timeLineY: 50,
+		timeLineBorder: 1,
+		timeBorder: 1,
+		timeLinePaddingTop: 0,
+		timeLinePaddingBottom: 0,
+		headTimeBorder: 1,
+		dataWidth: 160,
+		verticalScrollbar: 0,
+		bundleMoveWidth: 1,
+		draggable: true,
+		resizable: true,
+		resizableLeft: false,
+		onInitRow: null,
+		onChange: null,
+		onClick: null,
+		onAppendRow: null,
+		onAppendSchedule: null,
+		onScheduleClick: null
+	};
+	// src/ts/lib.ts
+	/**
+	* Check whether a value is undefined.
+	*/
+	function isUndefined(value) {
+		return typeof value === "undefined";
+	}
+	/**
+	* Check whether a value is defined (not undefined).
+	*/
+	function isDefined(value) {
+		return typeof value !== "undefined";
+	}
+	/**
+	* Check whether a value is a string.
+	*/
+	function isString(value) {
+		return typeof value === "string";
+	}
+	/**
+	* Check whether a value is a finite number (not NaN).
+	*/
+	function isNumber(value) {
+		return typeof value === "number" && !Number.isNaN(value);
+	}
+	/**
+	* Resolve a target HTMLElement from a CSS selector string or element reference.
+	*/
+	function resolveElement(element) {
+		const target = isString(element) ? document.querySelector(element) : element;
+		if (!target || !(target instanceof HTMLElement)) throw new Error("TimeSchedule: target element was not found.");
+		return target;
+	}
+	/**
+	* Split space-separated CSS class names into a clean array.
+	*/
+	function splitClasses(className) {
+		if (!isString(className) || !className) return [];
+		return className.trim().split(/\s+/).filter(Boolean);
+	}
+	/**
+	* Add space-separated CSS classes safely to an element.
+	*/
+	function addClasses(element, className) {
+		const classes = splitClasses(className);
+		for (let i = 0; i < classes.length; i++) element.classList.add(classes[i]);
+	}
+	/**
+	* Remove space-separated CSS classes safely from an element.
+	*/
+	function removeClasses(element, className) {
+		const classes = splitClasses(className);
+		for (let i = 0; i < classes.length; i++) element.classList.remove(classes[i]);
+	}
+	/**
+	* Convert a CSS class name into a class selector.
+	*/
+	function classSelector(name) {
+		return `.${name}`;
+	}
+	/**
+	* Format a numeric value as a CSS pixel string.
+	*/
+	function toPx(value) {
+		return `${value}px`;
+	}
+	/**
+	* Clamp a numeric value within [min, max].
+	*/
+	function clamp(value, min, max) {
+		return Math.max(min, Math.min(value, max));
+	}
+	/**
+	* Snap a numeric value to the nearest multiple of step.
+	*/
+	function snapToStep(value, step) {
+		return Math.round(value / step) * step;
+	}
+	/**
+	* Convert time string (HH:mm) to seconds.
+	*/
+	function calcStringTime(str) {
+		const slice = String(str).split(":");
+		return Number(slice[0]) * 60 * 60 + Number(slice[1]) * 60;
+	}
+	/**
+	* Format seconds into time string (HH:mm).
+	*/
+	function formatTime(val) {
+		const i1 = val % 3600;
+		const h = "" + Math.floor(val / 36e3) + Math.floor(val / 3600 % 10);
+		const i = "" + Math.floor(i1 / 600) + Math.floor(i1 / 60 % 10);
+		return h + ":" + i;
+	}
+	return class TimeSchedule {
+		/**
+		* Convert time string (HH:mm) to seconds.
+		*/
+		static calcStringTime(str) {
+			return calcStringTime(str);
+		}
+		/**
+		* Format seconds into time string (HH:mm).
+		*/
+		static formatTime(val) {
+			return formatTime(val);
+		}
+		constructor(element, options) {
+			this._onScroll = null;
+			this._onResize = null;
+			this.element = resolveElement(element);
+			this.setting = Object.assign({}, DEFAULT_OPTIONS, options || {});
+			this.saveData = {
+				tableStartTime: 0,
+				tableEndTime: 0,
+				schedule: [],
+				timeline: {}
+			};
+			this._barMeta = /* @__PURE__ */ new WeakMap();
+			this._timelineOrder = [];
+			this._resizeObserver = null;
+			this._init();
+		}
+		/**
+		* Convert time string (HH:mm) to seconds.
+		*/
+		calcStringTime(str) {
+			return TimeSchedule.calcStringTime(str);
+		}
+		/**
+		* Format seconds into time string (HH:mm).
+		*/
+		formatTime(val) {
+			return TimeSchedule.formatTime(val);
+		}
+		/**
+		* Get all schedule items.
+		*/
+		scheduleData() {
+			return this.saveData ? this.saveData.schedule : [];
+		}
+		/**
+		* Get timeline data with grouped schedules.
+		*/
+		timelineData() {
+			const data = [];
+			const dataMap = data;
+			const timelines = this.saveData.timeline;
+			const schedules = this.saveData.schedule;
+			for (const key in timelines) if (Object.prototype.hasOwnProperty.call(timelines, key)) {
+				const row = timelines[key];
+				row.schedule = [];
+				dataMap[key] = row;
+			}
+			for (let i = 0; i < schedules.length; i++) {
+				const d = schedules[i];
+				if (isUndefined(d.timeline)) continue;
+				const timelineKey = String(d.timeline);
+				if (isUndefined(dataMap[timelineKey])) continue;
+				dataMap[timelineKey].schedule.push(d);
+			}
+			return data;
+		}
+		/**
+		* Clear all schedule bars while keeping timeline rows.
+		*/
+		resetData() {
+			this.saveData.schedule = [];
+			const bars = this.element.querySelectorAll(classSelector(CLASS_NAMES.bar));
+			for (let i = 0; i < bars.length; i++) bars[i].remove();
+			for (let idx = 0; idx < this._timelineOrder.length; idx++) {
+				const key = String(this._timelineOrder[idx]);
+				if (this.saveData.timeline[key]) this.saveData.timeline[key].schedule = [];
+				this._resizeRow(idx, 0);
+			}
+			return this;
+		}
+		/**
+		* Add a schedule bar to the specified timeline.
+		*/
+		addSchedule(timeline, data) {
+			const start = data.start ?? this.formatTime(isNumber(data.startTime) ? data.startTime : 0);
+			const end = data.end ?? this.formatTime(isNumber(data.endTime) ? data.endTime : 0);
+			const d = {
+				start,
+				end,
+				startTime: isNumber(data.startTime) ? data.startTime : this.calcStringTime(start),
+				endTime: isNumber(data.endTime) ? data.endTime : this.calcStringTime(end),
+				text: data.text,
+				timeline
+			};
+			if (data.data) d.data = data.data;
+			if (data.class) d.class = data.class;
+			const timelineIndex = this._resolveTimelineIndex(timeline);
+			if (timelineIndex >= 0) {
+				this._addScheduleData(timelineIndex, d);
+				this._resetBarPosition(timelineIndex);
+			}
+			return this;
+		}
+		/**
+		* Add a timeline row.
+		*/
+		addRow(timeline, data) {
+			this._addRow(timeline, data);
+			return this;
+		}
+		/**
+		* Clear all rows and schedule bars.
+		*/
+		resetRowData() {
+			this.saveData.schedule = [];
+			this.saveData.timeline = {};
+			this._timelineOrder = [];
+			const bars = this.element.querySelectorAll(classSelector(CLASS_NAMES.bar));
+			for (let i = 0; i < bars.length; i++) bars[i].remove();
+			const timelines = this.element.querySelectorAll(classSelector(CLASS_NAMES.timeline));
+			for (let i = 0; i < timelines.length; i++) timelines[i].remove();
+			this._data.style.height = toPx(0);
+			return this;
+		}
+		/**
+		* Replace all rows with new data.
+		*/
+		setRows(data) {
+			this.resetRowData();
+			for (const timeline in data) if (Object.prototype.hasOwnProperty.call(data, timeline)) this.addRow(timeline, data[timeline]);
+			return this;
+		}
+		/**
+		* Enable or disable dragging on schedule bars.
+		*/
+		setDraggable(enable) {
+			const next = Boolean(enable);
+			if (next !== this.setting.draggable) {
+				this.setting.draggable = next;
+				const bars = this.element.querySelectorAll(classSelector(CLASS_NAMES.bar));
+				for (let i = 0; i < bars.length; i++) bars[i].classList.toggle(CLASS_NAMES.draggableDisabled, !next);
+			}
+			return this;
+		}
+		/**
+		* Enable or disable resizing on schedule bars.
+		*/
+		setResizable(enable) {
+			const next = Boolean(enable);
+			if (next !== this.setting.resizable) {
+				this.setting.resizable = next;
+				const bars = this.element.querySelectorAll(classSelector(CLASS_NAMES.bar));
+				for (let i = 0; i < bars.length; i++) bars[i].classList.toggle(CLASS_NAMES.resizableDisabled, !next);
+			}
+			return this;
+		}
+		/**
+		* Destroy the instance, removing listeners and generated DOM nodes.
+		*/
+		destroy() {
+			if (this._mainBox && this._onScroll) {
+				this._mainBox.removeEventListener("scroll", this._onScroll);
+				this._onScroll = null;
+			}
+			if (this._onResize) {
+				window.removeEventListener("resize", this._onResize);
+				this._onResize = null;
+			}
+			if (this._resizeObserver) {
+				this._resizeObserver.disconnect();
+				this._resizeObserver = null;
+			}
+			removeClasses(this.element, this.setting.className);
+			this.element.replaceChildren();
+			this.saveData = {
+				tableStartTime: 0,
+				tableEndTime: 0,
+				schedule: [],
+				timeline: {}
+			};
+			this._timelineOrder = [];
+		}
+		/**
+		* Initialize DOM structure, listeners, and initial rows.
+		*/
+		_init() {
+			const config = this.setting;
+			let tableStartTime = this.calcStringTime(config.startTime);
+			let tableEndTime = this.calcStringTime(config.endTime);
+			tableStartTime -= tableStartTime % config.widthTime;
+			tableEndTime -= tableEndTime % config.widthTime;
+			this.saveData.tableStartTime = tableStartTime;
+			this.saveData.tableEndTime = tableEndTime;
+			const menu = document.createElement("div");
+			menu.className = CLASS_NAMES.menu;
+			const headerCell = document.createElement("div");
+			headerCell.className = CLASS_NAMES.headerCell;
+			const headerCellSpan = document.createElement("span");
+			headerCellSpan.textContent = "\xA0";
+			headerCell.appendChild(headerCellSpan);
+			const header = document.createElement("div");
+			header.className = CLASS_NAMES.header;
+			const headerScroll = document.createElement("div");
+			headerScroll.className = CLASS_NAMES.headerScroll;
+			header.appendChild(headerScroll);
+			menu.appendChild(headerCell);
+			menu.appendChild(header);
+			const wrapper = document.createElement("div");
+			wrapper.className = CLASS_NAMES.wrapper;
+			const dataEl = document.createElement("div");
+			dataEl.className = CLASS_NAMES.data;
+			const dataScroll = document.createElement("div");
+			dataScroll.className = CLASS_NAMES.dataScroll;
+			dataEl.appendChild(dataScroll);
+			const mainBox = document.createElement("div");
+			mainBox.className = CLASS_NAMES.mainBox;
+			const mainScroll = document.createElement("div");
+			mainScroll.className = CLASS_NAMES.mainScroll;
+			const main = document.createElement("div");
+			main.className = CLASS_NAMES.main;
+			mainScroll.appendChild(main);
+			mainBox.appendChild(mainScroll);
+			wrapper.appendChild(dataEl);
+			wrapper.appendChild(mainBox);
+			this.element.appendChild(menu);
+			this.element.appendChild(wrapper);
+			addClasses(this.element, config.className);
+			this._headerCell = headerCell;
+			this._header = header;
+			this._headerScroll = headerScroll;
+			this._data = dataEl;
+			this._dataScroll = dataScroll;
+			this._mainBox = mainBox;
+			this._mainScroll = mainScroll;
+			this._main = main;
+			this._onScroll = () => {
+				this._dataScroll.style.top = toPx(-this._mainBox.scrollTop);
+				this._headerScroll.style.left = toPx(-this._mainBox.scrollLeft);
+			};
+			this._mainBox.addEventListener("scroll", this._onScroll, { passive: true });
+			let beforeTime = -1;
+			for (let t = tableStartTime; t < tableEndTime; t += config.widthTime) if (beforeTime < 0 || Math.floor(beforeTime / 3600) !== Math.floor(t / 3600)) {
+				const timeEl = document.createElement("div");
+				timeEl.className = CLASS_NAMES.time;
+				timeEl.textContent = this.formatTime(t);
+				const nextHour = Math.ceil((t + config.widthTime) / 3600) * 3600;
+				const cn = Math.min(nextHour, tableEndTime) - t;
+				const cellNum = Math.floor(cn / config.widthTime);
+				timeEl.style.width = toPx(cellNum * config.widthTimeX);
+				this._headerScroll.appendChild(timeEl);
+				beforeTime = t;
+			}
+			this._onResize = () => {
+				this._resizeWindow();
+			};
+			window.addEventListener("resize", this._onResize);
+			if (typeof ResizeObserver !== "undefined") {
+				this._resizeObserver = new ResizeObserver(this._onResize);
+				this._resizeObserver.observe(this.element);
+			}
+			this._resizeWindow();
+			for (const key in config.rows) if (Object.prototype.hasOwnProperty.call(config.rows, key)) this._addRow(key, config.rows[key]);
+		}
+		/**
+		* Get total timeline grid width in pixels.
+		*/
+		_getTotalWidth() {
+			return Math.floor((this.saveData.tableEndTime - this.saveData.tableStartTime) / this.setting.widthTime) * this.setting.widthTimeX;
+		}
+		/**
+		* Resolve a timeline key or numeric index into a DOM timeline index.
+		*/
+		_resolveTimelineIndex(timeline) {
+			if (isUndefined(timeline)) return -1;
+			const keyStr = String(timeline);
+			for (let i = 0; i < this._timelineOrder.length; i++) if (String(this._timelineOrder[i]) === keyStr) return i;
+			const num = Number(timeline);
+			if (!Number.isNaN(num) && num >= 0 && num < this._timelineOrder.length) return num;
+			return -1;
+		}
+		/**
+		* Get number of existing schedules on a timeline.
+		*/
+		_getScheduleCount(timelineKey) {
+			let num = 0;
+			const target = String(timelineKey);
+			for (let i = 0; i < this.saveData.schedule.length; i++) if (String(this.saveData.schedule[i].timeline) === target) num++;
+			return num;
+		}
+		/**
+		* Add a background bar to a timeline.
+		*/
+		_addScheduleBgData(data) {
+			const setting = this.setting;
+			const saveData = this.saveData;
+			const timelineIndex = this._resolveTimelineIndex(data.timeline);
+			const targetRow = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline))[timelineIndex];
+			if (!targetRow) return;
+			const st = Math.ceil((data.startTime - saveData.tableStartTime) / setting.widthTime);
+			const et = Math.floor((data.endTime - saveData.tableStartTime) / setting.widthTime);
+			const bar = document.createElement("div");
+			bar.className = CLASS_NAMES.bgBar;
+			const textSpan = document.createElement("span");
+			textSpan.className = CLASS_NAMES.barText;
+			if (data.text) textSpan.textContent = data.text;
+			bar.appendChild(textSpan);
+			bar.style.left = toPx(st * setting.widthTimeX);
+			bar.style.top = toPx(0);
+			bar.style.width = toPx((et - st) * setting.widthTimeX);
+			bar.style.height = toPx(targetRow.offsetHeight);
+			if (data.class) addClasses(bar, data.class);
+			targetRow.appendChild(bar);
+		}
+		/**
+		* Add a schedule bar element and bind pointer interactions.
+		*/
+		_addScheduleData(timelineIndex, d) {
+			const data = d;
+			data.startTime = data.startTime ? data.startTime : this.calcStringTime(data.start);
+			data.endTime = data.endTime ? data.endTime : this.calcStringTime(data.end);
+			const setting = this.setting;
+			const saveData = this.saveData;
+			const st = Math.ceil((data.startTime - saveData.tableStartTime) / setting.widthTime);
+			const et = Math.floor((data.endTime - saveData.tableStartTime) / setting.widthTime);
+			const bar = document.createElement("div");
+			bar.className = CLASS_NAMES.bar;
+			const head = document.createElement("span");
+			head.className = CLASS_NAMES.barHead;
+			const timeSpan = document.createElement("span");
+			timeSpan.className = CLASS_NAMES.barTime;
+			timeSpan.textContent = this.formatTime(data.startTime) + "-" + this.formatTime(data.endTime);
+			head.appendChild(timeSpan);
+			const textSpan = document.createElement("span");
+			textSpan.className = CLASS_NAMES.barText;
+			if (data.text) textSpan.textContent = data.text;
+			bar.appendChild(head);
+			bar.appendChild(textSpan);
+			const rightHandle = document.createElement("span");
+			rightHandle.className = `${CLASS_NAMES.barResizeHandle} ${CLASS_NAMES.barResizeE}`;
+			rightHandle.dataset.resize = "e";
+			bar.appendChild(rightHandle);
+			if (setting.resizableLeft) {
+				const leftHandle = document.createElement("span");
+				leftHandle.className = `${CLASS_NAMES.barResizeHandle} ${CLASS_NAMES.barResizeW}`;
+				leftHandle.dataset.resize = "w";
+				bar.appendChild(leftHandle);
+			}
+			const snum = this._getScheduleCount(data.timeline);
+			bar.style.left = toPx(st * setting.widthTimeX);
+			bar.style.top = toPx(snum * setting.timeLineY + setting.timeLinePaddingTop);
+			bar.style.width = toPx((et - st) * setting.widthTimeX);
+			bar.style.height = toPx(setting.timeLineY);
+			if (data.class) addClasses(bar, data.class);
+			if (!setting.draggable) bar.classList.add(CLASS_NAMES.draggableDisabled);
+			if (!setting.resizable) bar.classList.add(CLASS_NAMES.resizableDisabled);
+			const rowEl = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline))[timelineIndex];
+			if (rowEl) rowEl.appendChild(bar);
+			saveData.schedule.push(data);
+			const key = saveData.schedule.length - 1;
+			this._barMeta.set(bar, { key });
+			if (setting.onAppendSchedule) setting.onAppendSchedule.call(this, bar, data);
+			this._attachBarInteractions(bar);
+			return key;
+		}
+		/**
+		* Bind native Pointer Events for clicking, dragging, and resizing a schedule bar.
+		*/
+		_attachBarInteractions(bar) {
+			const handles = bar.querySelectorAll(classSelector(CLASS_NAMES.barResizeHandle));
+			for (let i = 0; i < handles.length; i++) this._attachResizeInteraction(bar, handles[i]);
+			let dragState = null;
+			const finishDrag = (event, cancelled) => {
+				if (!dragState || event.pointerId !== dragState.pointerId) return;
+				const state = dragState;
+				dragState = null;
+				if (bar.hasPointerCapture && bar.hasPointerCapture(state.pointerId)) bar.releasePointerCapture(state.pointerId);
+				bar.classList.remove(CLASS_NAMES.barDragging);
+				const meta = this._barMeta.get(bar);
+				const scKey = meta ? meta.key : -1;
+				const scheduleItem = this.saveData.schedule[scKey];
+				if (!state.isDragging) {
+					if (!cancelled && this.setting.onClick && scheduleItem) this.setting.onClick.call(this, bar, scheduleItem);
+					return;
+				}
+				if (cancelled) {
+					bar.style.left = toPx(state.initialLeft);
+					bar.style.top = toPx(state.initialTop);
+					if (scheduleItem) this._rewriteBarText(bar, scheduleItem);
+					return;
+				}
+				const timelineEls = Array.from(this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline)));
+				const barRect = bar.getBoundingClientRect();
+				const barCenterY = barRect.top + barRect.height / 2;
+				const targetIndex = this._findTimelineIndexByY(timelineEls, barCenterY, state.startTimelineIndex);
+				const oldTimelineIndex = state.startTimelineIndex;
+				const targetTimelineEl = timelineEls[targetIndex];
+				if (targetTimelineEl && targetTimelineEl !== state.startTimelineEl) targetTimelineEl.appendChild(bar);
+				if (scheduleItem) {
+					if (targetIndex >= 0 && isDefined(this._timelineOrder[targetIndex])) scheduleItem.timeline = this._timelineOrder[targetIndex];
+					const x = bar.offsetLeft;
+					const duration = scheduleItem.endTime - scheduleItem.startTime;
+					const start = this.saveData.tableStartTime + Math.round(x / this.setting.widthTimeX) * this.setting.widthTime;
+					const end = start + duration;
+					scheduleItem.start = this.formatTime(start);
+					scheduleItem.end = this.formatTime(end);
+					scheduleItem.startTime = start;
+					scheduleItem.endTime = end;
+					this._resetBarPosition(oldTimelineIndex);
+					if (targetIndex !== oldTimelineIndex && targetIndex >= 0) this._resetBarPosition(targetIndex);
+					this._rewriteBarText(bar, scheduleItem);
+					if (this.setting.onChange) this.setting.onChange.call(this, bar, scheduleItem);
+				}
+			};
+			bar.addEventListener("pointerdown", (event) => {
+				if (event.button !== 0) return;
+				const target = event.target;
+				if (target && target.closest(classSelector(CLASS_NAMES.barResizeHandle))) return;
+				const timelineEls = Array.from(this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline)));
+				const startTimelineEl = bar.closest(classSelector(CLASS_NAMES.timeline));
+				const startTimelineIndex = startTimelineEl ? timelineEls.indexOf(startTimelineEl) : -1;
+				const startTimelineRect = startTimelineEl ? startTimelineEl.getBoundingClientRect() : null;
+				const mainRect = this._main.getBoundingClientRect();
+				dragState = {
+					pointerId: event.pointerId,
+					startClientX: event.clientX,
+					startClientY: event.clientY,
+					initialLeft: bar.offsetLeft,
+					initialTop: bar.offsetTop,
+					maxLeft: Math.max(0, this._getTotalWidth() - bar.offsetWidth),
+					minTop: startTimelineRect ? mainRect.top - startTimelineRect.top : 0,
+					maxTop: startTimelineRect ? mainRect.bottom - startTimelineRect.top - bar.offsetHeight : 0,
+					startTimelineEl,
+					startTimelineIndex,
+					isDragging: false
+				};
+				if (bar.setPointerCapture) bar.setPointerCapture(event.pointerId);
+			});
+			bar.addEventListener("pointermove", (event) => {
+				if (!dragState || event.pointerId !== dragState.pointerId) return;
+				if (!this.setting.draggable) return;
+				const dx = event.clientX - dragState.startClientX;
+				const dy = event.clientY - dragState.startClientY;
+				if (!dragState.isDragging) {
+					if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+					dragState.isDragging = true;
+					bar.classList.add(CLASS_NAMES.barDragging);
+				}
+				const step = this.setting.widthTimeX;
+				const clampedLeft = clamp(snapToStep(dragState.initialLeft + dx, step), 0, dragState.maxLeft);
+				const clampedTop = clamp(dragState.initialTop + dy, dragState.minTop, dragState.maxTop);
+				bar.style.left = toPx(clampedLeft);
+				bar.style.top = toPx(clampedTop);
+				const meta = this._barMeta.get(bar);
+				const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
+				if (scheduleItem) this._rewriteBarText(bar, scheduleItem);
+			});
+			bar.addEventListener("pointerup", (event) => {
+				finishDrag(event, false);
+			});
+			bar.addEventListener("pointercancel", (event) => {
+				finishDrag(event, true);
+			});
+			bar.addEventListener("lostpointercapture", (event) => {
+				finishDrag(event, false);
+			});
+		}
+		/**
+		* Bind native Pointer Events for resizing a schedule bar via its east or west handle.
+		*/
+		_attachResizeInteraction(bar, handle) {
+			const direction = handle.dataset.resize === "w" ? "w" : "e";
+			let resizeState = null;
+			const updatePreviewTime = (leftPx, widthPx) => {
+				const start = this.saveData.tableStartTime + Math.round(leftPx / this.setting.widthTimeX) * this.setting.widthTime;
+				const end = this.saveData.tableStartTime + Math.round((leftPx + widthPx) / this.setting.widthTimeX) * this.setting.widthTime;
+				const timeEl = bar.querySelector(classSelector(CLASS_NAMES.barTime));
+				if (timeEl) timeEl.textContent = this.formatTime(start) + "-" + this.formatTime(end);
+			};
+			const finishResize = (event, cancelled) => {
+				if (!resizeState || event.pointerId !== resizeState.pointerId) return;
+				const state = resizeState;
+				resizeState = null;
+				if (handle.hasPointerCapture && handle.hasPointerCapture(state.pointerId)) handle.releasePointerCapture(state.pointerId);
+				bar.classList.remove(CLASS_NAMES.barResizing);
+				const meta = this._barMeta.get(bar);
+				const scheduleItem = meta ? this.saveData.schedule[meta.key] : null;
+				if (cancelled) {
+					bar.style.left = toPx(state.initialLeft);
+					bar.style.width = toPx(state.initialWidth);
+					if (scheduleItem) this._rewriteBarText(bar, scheduleItem);
+					return;
+				}
+				if (!scheduleItem) return;
+				const x = bar.offsetLeft;
+				const w = bar.offsetWidth;
+				const start = this.saveData.tableStartTime + Math.round(x / this.setting.widthTimeX) * this.setting.widthTime;
+				const end = this.saveData.tableStartTime + Math.round((x + w) / this.setting.widthTimeX) * this.setting.widthTime;
+				scheduleItem.start = this.formatTime(start);
+				scheduleItem.end = this.formatTime(end);
+				scheduleItem.startTime = start;
+				scheduleItem.endTime = end;
+				const timelineIndex = this._resolveTimelineIndex(scheduleItem.timeline);
+				if (timelineIndex >= 0) this._resetBarPosition(timelineIndex);
+				this._rewriteBarText(bar, scheduleItem);
+				if (this.setting.onChange) this.setting.onChange.call(this, bar, scheduleItem);
+			};
+			handle.addEventListener("pointerdown", (event) => {
+				if (event.button !== 0 || !this.setting.resizable) return;
+				event.stopPropagation();
+				resizeState = {
+					pointerId: event.pointerId,
+					startClientX: event.clientX,
+					initialLeft: bar.offsetLeft,
+					initialWidth: bar.offsetWidth,
+					totalWidth: this._getTotalWidth()
+				};
+				bar.classList.add(CLASS_NAMES.barResizing);
+				if (handle.setPointerCapture) handle.setPointerCapture(event.pointerId);
+			});
+			handle.addEventListener("pointermove", (event) => {
+				if (!resizeState || event.pointerId !== resizeState.pointerId) return;
+				const step = this.setting.widthTimeX;
+				const minWidth = step;
+				const dx = event.clientX - resizeState.startClientX;
+				if (direction === "e") {
+					const maxWidth = Math.max(minWidth, resizeState.totalWidth - resizeState.initialLeft);
+					const newWidth = clamp(snapToStep(resizeState.initialWidth + dx, step), minWidth, maxWidth);
+					bar.style.width = toPx(newWidth);
+					updatePreviewTime(resizeState.initialLeft, newWidth);
+				} else {
+					const rightEdge = resizeState.initialLeft + resizeState.initialWidth;
+					const maxLeft = Math.max(0, rightEdge - minWidth);
+					const newLeft = clamp(snapToStep(resizeState.initialLeft + dx, step), 0, maxLeft);
+					const newWidth = rightEdge - newLeft;
+					bar.style.left = toPx(newLeft);
+					bar.style.width = toPx(newWidth);
+					updatePreviewTime(newLeft, newWidth);
+				}
+			});
+			handle.addEventListener("pointerup", (event) => {
+				finishResize(event, false);
+			});
+			handle.addEventListener("pointercancel", (event) => {
+				finishResize(event, true);
+			});
+			handle.addEventListener("lostpointercapture", (event) => {
+				finishResize(event, false);
+			});
+		}
+		/**
+		* Find which timeline row index contains the given viewport Y coordinate.
+		*/
+		_findTimelineIndexByY(timelineEls, clientY, fallbackIndex) {
+			if (!timelineEls.length) return fallbackIndex;
+			for (let i = 0; i < timelineEls.length; i++) {
+				const rect = timelineEls[i].getBoundingClientRect();
+				if (clientY >= rect.top && clientY <= rect.bottom) return i;
+			}
+			if (clientY < timelineEls[0].getBoundingClientRect().top) return 0;
+			return timelineEls.length - 1;
+		}
+		/**
+		* Add a timeline row with header cells and initial schedules.
+		*/
+		_addRow(timeline, row) {
+			const setting = this.setting;
+			const saveData = this.saveData;
+			const timelineKey = String(timeline);
+			const id = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline)).length;
+			const dataRow = document.createElement("div");
+			dataRow.className = CLASS_NAMES.timeline;
+			if (row.title) {
+				const titleSpan = document.createElement("span");
+				titleSpan.className = CLASS_NAMES.timelineTitle;
+				titleSpan.textContent = row.title;
+				dataRow.appendChild(titleSpan);
+			}
+			if (row.subtitle) {
+				const subtitleSpan = document.createElement("span");
+				subtitleSpan.className = CLASS_NAMES.timelineSubtitle;
+				subtitleSpan.textContent = row.subtitle;
+				dataRow.appendChild(subtitleSpan);
+			}
+			if (setting.onInitRow) setting.onInitRow.call(this, dataRow, row);
+			this._dataScroll.appendChild(dataRow);
+			const timelineRow = document.createElement("div");
+			timelineRow.className = CLASS_NAMES.timeline;
+			timelineRow.dataset.timelineKey = timelineKey;
+			for (let t = saveData.tableStartTime; t < saveData.tableEndTime; t += setting.widthTime) {
+				const tl = document.createElement("div");
+				tl.className = CLASS_NAMES.timelineCell;
+				tl.style.width = toPx(setting.widthTimeX);
+				const formattedTime = this.formatTime(t);
+				tl.dataset.time = formattedTime;
+				tl.dataset.timeline = timelineKey;
+				const handleCellClick = () => {
+					if (setting.onScheduleClick) setting.onScheduleClick.call(this, tl, formattedTime, timeline, saveData.timeline[timelineKey]);
+				};
+				tl.addEventListener("click", handleCellClick);
+				tl.addEventListener("contextmenu", (event) => {
+					event.preventDefault();
+					handleCellClick();
+				});
+				timelineRow.appendChild(tl);
+			}
+			this._main.appendChild(timelineRow);
+			saveData.timeline[timelineKey] = row;
+			this._timelineOrder.push(timeline);
+			if (row.class && row.class !== "") {
+				addClasses(dataRow, row.class);
+				addClasses(timelineRow, row.class);
+			}
+			if (row.schedule) for (let i = 0; i < row.schedule.length; i++) {
+				const bdata = row.schedule[i];
+				const s = bdata.start ?? this.formatTime(isNumber(bdata.startTime) ? bdata.startTime : 0);
+				const e = bdata.end ?? this.formatTime(isNumber(bdata.endTime) ? bdata.endTime : 0);
+				const data = {
+					start: s,
+					end: e,
+					startTime: isNumber(bdata.startTime) ? bdata.startTime : this.calcStringTime(s),
+					endTime: isNumber(bdata.endTime) ? bdata.endTime : this.calcStringTime(e),
+					timeline,
+					data: bdata.data ? bdata.data : {}
+				};
+				if (bdata.text) data.text = bdata.text;
+				if (bdata.class) data.class = bdata.class;
+				this._addScheduleData(id, data);
+			}
+			this._resetBarPosition(id);
+			if (setting.onAppendRow) {
+				const bars = timelineRow.querySelectorAll(classSelector(CLASS_NAMES.bar));
+				for (let i = 0; i < bars.length; i++) {
+					const meta = this._barMeta.get(bars[i]);
+					if (meta) setting.onAppendRow.call(this, bars[i], saveData.schedule[meta.key]);
+				}
+			}
+		}
+		/**
+		* Update the time label inside a schedule bar.
+		*/
+		_rewriteBarText(node, data) {
+			const setting = this.setting;
+			const saveData = this.saveData;
+			const x = node.offsetLeft;
+			const start = saveData.tableStartTime + Math.round(x / setting.widthTimeX) * setting.widthTime;
+			const end = start + (data.endTime - data.startTime);
+			const timeEl = node.querySelector(classSelector(CLASS_NAMES.barTime));
+			if (timeEl) timeEl.textContent = this.formatTime(start) + "-" + this.formatTime(end);
+		}
+		/**
+		* Reposition overlapping bars vertically within a timeline row and update row height.
+		*/
+		_resetBarPosition(n) {
+			const setting = this.setting;
+			const targetRow = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline))[n];
+			if (!targetRow) return;
+			const barList = targetRow.querySelectorAll(classSelector(CLASS_NAMES.bar));
+			const codes = [];
+			const check = [];
+			for (let i = 0; i < barList.length; i++) codes.push({
+				code: i,
+				x: barList[i].offsetLeft
+			});
+			codes.sort((a, b) => a.x - b.x);
+			for (let i = 0; i < codes.length; i++) {
+				const c1 = codes[i].code;
+				const e1El = barList[c1];
+				let h = 0;
+				for (h = 0; h < check.length; h++) {
+					let next = false;
+					for (let j = 0; j < check[h].length; j++) {
+						const e2El = barList[check[h][j]];
+						const s1 = e1El.offsetLeft;
+						const e1 = s1 + e1El.offsetWidth;
+						const s2 = e2El.offsetLeft;
+						if (s1 < s2 + e2El.offsetWidth && e1 > s2) {
+							next = true;
+							break;
+						}
+					}
+					if (!next) break;
+				}
+				if (!check[h]) check[h] = [];
+				e1El.style.top = toPx(h * setting.timeLineY + setting.timeLinePaddingTop);
+				check[h].push(c1);
+			}
+			this._resizeRow(n, check.length);
+		}
+		/**
+		* Resize both data and main timeline rows to fit stacked schedule bars.
+		*/
+		_resizeRow(n, height) {
+			const setting = this.setting;
+			const rowHeight = Math.max(height, 1) * setting.timeLineY + setting.timeLineBorder + setting.timeLinePaddingTop + setting.timeLinePaddingBottom;
+			const dataRows = this._data.querySelectorAll(classSelector(CLASS_NAMES.timeline));
+			const mainRows = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline));
+			if (dataRows[n]) dataRows[n].style.height = toPx(rowHeight);
+			if (mainRows[n]) {
+				mainRows[n].style.height = toPx(rowHeight);
+				const bgBars = mainRows[n].querySelectorAll(classSelector(CLASS_NAMES.bgBar));
+				for (let i = 0; i < bgBars.length; i++) bgBars[i].style.height = toPx(rowHeight);
+			}
+			this._data.style.height = "";
+			this._data.style.height = toPx(this._mainBox.offsetHeight);
+		}
+		/**
+		* Recalculate horizontal dimensions on container or window resize.
+		*/
+		_resizeWindow() {
+			const setting = this.setting;
+			const scWidth = this.element.clientWidth;
+			const scMainWidth = Math.max(0, scWidth - setting.dataWidth - setting.verticalScrollbar);
+			const totalGridWidth = this._getTotalWidth();
+			this._headerCell.style.width = toPx(setting.dataWidth);
+			this._data.style.width = toPx(setting.dataWidth);
+			this._dataScroll.style.width = toPx(setting.dataWidth);
+			this._header.style.width = toPx(scMainWidth);
+			this._mainBox.style.width = toPx(scMainWidth);
+			this._headerScroll.style.width = toPx(totalGridWidth);
+			this._mainScroll.style.width = toPx(totalGridWidth);
+		}
+		/**
+		* Move all schedules to the right of the specified time line cell.
+		*/
+		_moveSchedules(timeline, baseTimeLineCell, moveWidth) {
+			const setting = this.setting;
+			const saveData = this.saveData;
+			const timelineIndex = this._resolveTimelineIndex(timeline);
+			const targetRow = this._main.querySelectorAll(classSelector(CLASS_NAMES.timeline))[timelineIndex];
+			if (!targetRow) return;
+			const barList = targetRow.querySelectorAll(classSelector(CLASS_NAMES.bar));
+			const baseLeft = baseTimeLineCell.offsetLeft;
+			const totalGridWidth = this._getTotalWidth();
+			for (let i = 0; i < barList.length; i++) {
+				const bar = barList[i];
+				if (baseLeft <= bar.offsetLeft) {
+					const v1 = bar.offsetLeft + setting.widthTimeX * moveWidth;
+					const v2 = totalGridWidth - bar.offsetWidth;
+					bar.style.left = toPx(clamp(v1, 0, v2));
+					const meta = this._barMeta.get(bar);
+					const scheduleItem = meta ? saveData.schedule[meta.key] : null;
+					if (scheduleItem) {
+						const start = saveData.tableStartTime + Math.round(bar.offsetLeft / setting.widthTimeX) * setting.widthTime;
+						const end = start + (scheduleItem.endTime - scheduleItem.startTime);
+						scheduleItem.start = this.formatTime(start);
+						scheduleItem.end = this.formatTime(end);
+						scheduleItem.startTime = start;
+						scheduleItem.endTime = end;
+						this._rewriteBarText(bar, scheduleItem);
+						if (setting.onChange) setting.onChange.call(this, bar, scheduleItem);
+					}
+				}
+			}
+			this._resetBarPosition(timelineIndex);
+		}
+	};
+});

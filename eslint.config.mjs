@@ -1,5 +1,5 @@
 import { defineConfig, includeIgnoreFile } from "@eslint/config-helpers";
-import noJqueryPlugin from "eslint-plugin-no-jquery";
+import tseslint from "typescript-eslint";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,10 +15,8 @@ export default defineConfig([
     ],
   },
   includeIgnoreFile(gitignorePath),
+  ...tseslint.configs.recommended,
   {
-    plugins: {
-      "no-jquery": noJqueryPlugin
-    },
     rules: {
       indent: [2, 4],
       "vars-on-top": "off",
@@ -38,8 +36,7 @@ export default defineConfig([
       "no-param-reassign": "warn",
       "no-else-return": "warn",
       "no-underscore-dangle": "off",
-      "no-unneeded-ternary": "off",
-      "no-jquery/variable-pattern": "error"
+      "no-unneeded-ternary": "off"
     },
-  }
+  },
 ]);

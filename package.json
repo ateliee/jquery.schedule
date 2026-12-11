@@ -1,31 +1,47 @@
 {
   "name": "@ateliee/jq.schedule",
-  "version": "4.2.5",
-  "description": "jQuery time schedule plugin",
-  "main": "src/js/jq.schedule.js",
-  "types": "src/@types/jq.schedule.d.ts",
+  "version": "5.0.0",
+  "description": "Vanilla JavaScript time schedule plugin",
+  "main": "dist/js/jq.schedule.js",
+  "module": "dist/js/jq.schedule.mjs",
+  "types": "dist/types/jq.schedule.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/jq.schedule.d.ts",
+      "import": "./dist/js/jq.schedule.mjs",
+      "require": "./dist/js/jq.schedule.js"
+    },
+    "./dist/css/style.css": "./dist/css/style.css",
+    "./dist/css/style.min.css": "./dist/css/style.min.css"
+  },
   "scripts": {
-    "serve": "gulp serve",
-    "test": "npm run lint && npm run stylelint",
-    "lint": "npx eslint .",
-    "lint:fix": "npx eslint . --fix",
-    "stylelint": "npx stylelint \"src/**/*.scss\"",
+    "serve": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run lint && npm run stylelint",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "stylelint": "stylelint \"src/**/*.scss\"",
     "stylelint:fix": "npm run stylelint -- --fix",
-    "build": "gulp build",
-    "git:tag": "gulp tag"
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build:types": "tsc",
+    "build:js": "vite build && vite build --mode minify",
+    "build:css": "sass src/sass/style.scss dist/css/style.css --no-source-map && sass src/sass/style.scss dist/css/style.min.css --style=compressed --no-source-map",
+    "build": "npm run clean && npm run build:types && npm run build:js && npm run build:css",
+    "git:tag": "node -e \"const { execFileSync } = require('node:child_process'); const v = 'v' + require('./package.json').version; execFileSync('git', ['tag', v], { stdio: 'inherit' });\""
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ateliee/jquery.schedule.git"
   },
   "keywords": [
-    "jquery",
+    "javascript",
+    "vanilla-js",
     "front-end",
     "schedule",
     "calendar",
+    "timeline",
     "web",
-    "ajax",
-    "responsible"
+    "responsive"
   ],
   "author": "ateliee <info@ateliee.com> (https://ateliee.com)",
   "license": "MIT",
@@ -33,35 +49,19 @@
     "url": "https://github.com/ateliee/jquery.schedule/issues"
   },
   "homepage": "https://github.com/ateliee/jquery.schedule#readme",
-  "dependencies": {
-    "jquery": "3.8.0",
-    "jquery-ui-dist": "1.13.3"
-  },
   "engines": {
     "node": ">=24.0.0",
     "npm": ">=11.0.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.27.4",
-    "@babel/preset-env": "^7.27.2",
     "@eslint/config-helpers": "^0.7.0",
-    "del": "^8.0.0",
     "eslint": "^10.8.0",
-    "eslint-plugin-no-jquery": "^3.1.1",
-    "gulp": "^5.0.1",
-    "gulp-babel": "^8.0.0",
-    "gulp-plumber": "^1.2.1",
-    "gulp-rename": "^2.0.0",
-    "gulp-sass": "^6.0.1",
-    "gulp-sourcemaps": "^2.6.5",
-    "gulp-tag-version": "^1.3.1",
-    "gulp-uglify": "^3.0.2",
     "husky": "^8.0.3",
-    "minimist": "^1.2.8",
-    "readable-stream": "^4.7.0",
     "sass": "^1.89.2",
     "stylelint": "^16.21.0",
     "stylelint-config-standard-scss": "^15.0.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
     "vite": "^8.1.5"
   },
   "husky": {
