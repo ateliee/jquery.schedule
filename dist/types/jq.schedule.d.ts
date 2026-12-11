@@ -4,6 +4,7 @@ export type { RowData, ScheduleBgData, ScheduleData, ScheduleInput, TimelineKey,
  * Vanilla TypeScript TimeSchedule component (no jQuery required).
  */
 export default class TimeSchedule implements TimeScheduleInstance {
+    private static _instances;
     readonly element: HTMLElement;
     private setting;
     private saveData;
